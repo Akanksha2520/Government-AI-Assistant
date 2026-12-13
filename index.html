@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scheme Mitra</title>
+<link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#0b5cad">
+<link rel="icon" href="/icon.svg"><link rel="apple-touch-icon" href="/icon-192.png">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,"Noto Sans","Noto Sans Devanagari","Noto Sans Tamil","Noto Sans Bengali","Noto Sans Telugu",sans-serif;background:#f2f5f9;color:#1b2430}
+.app{max-width:640px;margin:0 auto;height:100vh;height:100dvh;display:flex;flex-direction:column;position:relative}
+header{background:#0b5cad;color:#fff;padding:10px 12px;display:flex;gap:8px;align-items:center}
+header h1{font-size:18px;margin:0;flex:1}header label{font-size:13px;white-space:nowrap}
+header select,header button{font:inherit;border:0;border-radius:8px;padding:6px 8px;cursor:pointer}header button.on{background:#c8f7d2}
+#prog{height:4px;background:#d7dee8}#prog i{display:block;height:100%;width:0;background:#ff9933;transition:width .3s}
+#chat{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.b{max-width:85%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;line-height:1.4}
+.bot{background:#fff;align-self:flex-start;border:1px solid #dde3ea}.me{background:#0b5cad;color:#fff;align-self:flex-end}
+.card{background:#fff;border:1px solid #dde3ea;border-radius:12px;padding:12px;align-self:stretch}
+.card h3{margin:0 0 4px}.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:#d9f2e0;color:#14632b}
+.tag.maybe{background:#fff0c9;color:#7a5200}.card ul,.card ol{margin:4px 0 8px;padding-left:20px}
+.card a{display:inline-block;background:#0b5cad;color:#fff;padding:8px 12px;border-radius:8px;text-decoration:none}
+.card .rd{margin-left:6px;padding:7px 10px;border-radius:8px;border:1px solid #0b5cad;background:#fff;color:#0b5cad;cursor:pointer}
+#ctl{padding:8px 12px;background:#fff;border-top:1px solid #dde3ea}
+#opts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+#ctl button,#modal button{font:inherit;padding:8px 12px;border-radius:99px;border:1px solid #0b5cad;background:#fff;color:#0b5cad;cursor:pointer}
+#opts .ghost{border-color:#9aa5b1;color:#59636e}#mic.on{background:#ffe3e3;border-color:#c0392b}
+#num,#txt{display:flex;gap:6px;margin-bottom:6px}
+input[type=text],input[type=number],input:not([type]),#modal input{flex:1;padding:9px;border:1px solid #9aa5b1;border-radius:8px;font:inherit;min-width:0}
+small{display:block;text-align:center;color:#6b7683;padding:4px}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#1b2430;color:#fff;padding:10px 14px;border-radius:10px;max-width:90vw;z-index:20;font-size:14px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px}
+.mbox{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:340px;position:relative}
+.mbox h3{margin:0 0 12px}.mbox>div{display:flex;gap:6px;margin-bottom:8px}#mclose{position:absolute;right:8px;top:8px;border:0}#mmsg{margin:6px 0 0;font-size:14px;color:#14632b;font-weight:600;word-break:break-word}
+</style></head><body>
+<div class="app">
+<header><h1 id="title">Scheme Mitra</h1>
+<label><input type="checkbox" id="tts" checked> 🔊</label>
+<select id="lang" aria-label="Language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option><option value="ta">தமிழ்</option><option value="bn">বাংলা</option><option value="te">తెలుగు</option></select>
+<button id="login" aria-label="Login">👤</button><button id="reset" aria-label="Restart">↻</button></header>
+<div id="prog"><i></i></div>
+<div id="chat" aria-live="polite"></div>
+<div id="ctl"><div id="opts"></div>
+<div id="num" hidden><input id="numin" type="number" inputmode="numeric" min="0"><button id="send"></button></div>
+<div id="txt" hidden><input id="txtin" type="text" autocomplete="off"><button id="tsend" aria-label="Send">➤</button></div>
+<div><button id="mic" aria-label="Voice input">🎤</button></div></div>
+<small id="disc"></small></div>
+<div id="toast" hidden></div>
+<div id="modal" hidden><div class="mbox"><button id="mclose" aria-label="Close">✕</button><h3 id="mtitle"></h3>
+<div id="step1"><input id="ph" type="text" inputmode="numeric" maxlength="14" autocomplete="tel"><button id="mgo"></button></div>
+<div id="step2" hidden><input id="otp" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><button id="mver"></button></div>
+<div id="step3" hidden><button id="mlogout"></button></div><p id="mmsg"></p></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const LOC={en:"en-IN",hi:"hi-IN",mr:"mr-IN",ta:"ta-IN",bn:"bn-IN",te:"te-IN"};
+const VOICE_FALLBACK={mr:["hi-IN"]};            // Marathi text is Devanagari: a Hindi voice is the best fallback
+//<pure>
+const SKIP=/\b(skip|don'?t know|not sure|no idea)\b|पता नहीं|माहीत नाही|छोड़|वगळा|தெரியாது|தவிர்|জানি না|বাদ দিন|తెలియదు|దాటవేయి/i;
+const SYN={male:["male","man","boy","purush","आदमी","लड़का","मुलगा","ஆண்","ছেলে","అబ్బాయి","మగ"],female:["female","woman","girl","mahila","aurat","stri","औरत","स्त्री","लड़की","मुलगी","बाई","பெண்","மகளிர்","মেয়ে","নারী","అమ్మాయి","ఆడ"],farmer:["farmer","farming","kisan","shetkari","vivasayi","raithu","krishak","खेती","शेती","விவசாயம்","চাষ","వ్యవసాయం"],student:["student","vidyarthi","chhatra","छात्र","विद्यार्थिनी","மாணவி","ছাত্রী","చదువు"],worker:["worker","labour","labor","wage","majdoor","mazdoor","koolie","मजदूर","कामगार","मजूर","கூலி","শ্রমিক","কুলি","కూలీ","కార్మికుడు"],business:["business","shop","trader","vyapari","vyavsay","व्यापार","व्यवसाय","दुकान","வியாபாரம்","தொழில்","ব্যবসা","వ్యాపారం"],general:["general","open","samanya","सामान्य","सर्वसाधारण","பொது","সাধারণ","జనరల్"],obc:["obc","ओबीसी","ஓபிசி","ওবিসি","ఓబీసీ","బీసీ"],sc:["sc","एससी","எஸ்சி","এসসি","ఎస్సీ"],st:["st","एसटी","எஸ்டி","এসটি","ఎస్టీ"],yes:["yes","yeah","yep","haan","han","ji","हां","हाँ","हा","हो","होय","ஆம்","ஆமாம்","হ্যাঁ","হাঁ","জি","అవును","ఔను","ఉంది"],no:["no","nope","nahi","nahin","नहीं","नही","ना","नाही","नको","இல்லை","இல்ல","না","নেই","లేదు","కాదు"]};
+const MUL=[[/crore|करोड़|करोड|कोटी|কোটি|கோடி|కోటి/i,1e7],[/lakh|lac|लाख|লক্ষ|লাখ|லட்சம்|లక్ష/i,1e5],[/thousand|हज़ार|हजार|হাজার|ஆயிரம்|వేయి|వేల|వెయ్యి/i,1e3]];
+const BASES=[0x966,0x9E6,0xBE6,0xC66];
+function toAscii(s){return String(s).replace(/[\u0966-\u096F\u09E6-\u09EF\u0BE6-\u0BEF\u0C66-\u0C6F]/g,c=>{const x=c.charCodeAt(0);for(const b of BASES)if(x>=b&&x<=b+9)return String(x-b);return c})}
+function norm(s){return toAscii(s).normalize("NFC").toLowerCase().replace(/[.,!?।;:"“”']/g," ").replace(/\s+/g," ").trim()}
+function parseNum(t){const s=toAscii(t).replace(/(\d),(?=\d)/g,"$1");const m=s.match(/\d+(\.\d+)?/);if(!m)return null;let n=parseFloat(m[0]);for(const [r,k] of MUL)if(r.test(s)){n*=k;break}return Math.round(n)}
+function variants(o){const out=[];for(const a of [...(o.aliases||[]),o.label,...(SYN[o.value]||[])]){out.push(norm(a),norm(String(a).replace(/\(.*?\)/g," ")));const p=String(a).match(/\((.*?)\)/);if(p)out.push(norm(p[1]))}return out.filter(Boolean)}
+function hit(n,a){return (a.length<=2||/^[a-z0-9 ]+$/.test(a))?(" "+n+" ").includes(" "+a+" "):n.includes(a)}
+function matchOption(t,options){const n=norm(t);let best=null,len=0;for(const o of options)for(const a of variants(o))if(hit(n,a)&&a.length>len){best=o;len=a.length}return best}
+//</pure>
+const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let lang=LS.get("sm_lang")||"en",ui={},profile={},cur=null,ai=false,hist=[],busy=false,activated=false,token=LS.get("sm_token")||"",rec=null,voices=[],warned={},loginPhone="",tt=0,gen=0,ttsOK=false,retry=null,sayId=0;
+if(!LOC[lang])lang="en";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(m,ms){const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,ms||3500)}
+function bubble(t,c){const d=document.createElement("div");d.className="b "+c;d.textContent=t;$("chat").appendChild(d);$("chat").scrollTop=$("chat").scrollHeight;return d}
+function btn(label,fn,cls){const b=document.createElement("button");b.textContent=label;if(cls)b.className=cls;b.onclick=fn;$("opts").appendChild(b)}
+["pointerdown","keydown","touchstart"].forEach(e=>addEventListener(e,()=>activated=true,{capture:true,once:true}));  // browsers only allow speech after a tap
+// ---------- speech output ----------
+function loadVoices(){voices=window.speechSynthesis?speechSynthesis.getVoices():[]}
+if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+function findVoice(code){const n=v=>v.lang.replace("_","-").toLowerCase(),c=code.toLowerCase(),p=c.split("-")[0];return voices.find(v=>n(v)===c)||voices.find(v=>n(v).split("-")[0]===p)||null}
+let curAudio=null;
+function stopSpeech(){try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}if(curAudio){curAudio.pause();curAudio=null}}
+function browserSpeak(text,v){
+  stopSpeech();const parts=text.match(/[^.!?।]+[.!?।]*/g)||[text];   // short chunks: Chrome cuts long utterances
+  setTimeout(()=>parts.forEach(p=>{const u=new SpeechSynthesisUtterance(p.trim());u.lang=v?v.lang:LOC[lang];if(v)u.voice=v;u.rate=.95;speechSynthesis.speak(u)}),80)}
+async function serverSpeak(text,id){      // server voice (gTTS): works for all 6 languages when online
+  try{const r=await fetch("/api/tts?lang="+lang+"&text="+encodeURIComponent(text.slice(0,380)));if(!r.ok)throw 0;
+    const url=URL.createObjectURL(await r.blob());if(id!==sayId)return true;stopSpeech();
+    const a=new Audio(url);curAudio=a;a.onended=()=>{URL.revokeObjectURL(url);if(curAudio===a)curAudio=null};await a.play();return true}
+  catch(e){return false}}
+async function say(text,force){
+  if(!force&&(!$("tts").checked||!activated))return;
+  text=String(text).replace(/[*_#`>~|]/g," ").replace(/\s+/g," ").trim();if(!text)return;
+  const id=++sayId,sy=window.speechSynthesis;if(sy)loadVoices();
+  let v=sy?findVoice(LOC[lang]):null;
+  if(v)return browserSpeak(text,v);                                 // 1) a voice installed on this device
+  if(ttsOK&&await serverSpeak(text,id))return;                      // 2) server voice
+  if(id!==sayId)return;
+  if(sy&&VOICE_FALLBACK[lang])for(const f of VOICE_FALLBACK[lang]){v=findVoice(f);if(v)return browserSpeak(text,v)}   // 3) Marathi -> Hindi voice
+  if(sy&&!voices.length)return browserSpeak(text,null);             // voice list not loaded yet: browser picks by language
+  if(!warned[lang]){warned[lang]=1;toast(ui.no_voice,5000)}}
+// ---------- server calls ----------
+async function api(url,body,method){
+  const o={method:method||(body?"POST":"GET"),headers:{"Content-Type":"application/json"}};
+  if(token)o.headers.Authorization="Bearer "+token;
+  if(body)o.body=JSON.stringify(body);
+  const r=await fetch(url,o);let d={};try{d=await r.json()}catch(e){}
+  if(typeof d!=="object"||d===null)d={};d._status=r.status;return d}
+function save(){if(token)api("/api/profile",{profile},"PUT").then(d=>{if(d._status===401){token="";LS.del("sm_token");setTexts()}}).catch(()=>{})}
+function setTexts(){
+  $("title").textContent=ui.title;document.title=ui.title;$("send").textContent=ui.send;$("numin").placeholder=ui.placeholder||"";
+  $("txtin").placeholder=ui.chat_ph||"";$("disc").textContent=ui.disclaimer;$("mtitle").textContent=ui.title;$("ph").placeholder=ui.phone_ph;
+  $("otp").placeholder=ui.otp_ph;$("mgo").textContent=ui.get_otp;$("mver").textContent=ui.verify;$("mlogout").textContent=ui.logout;
+  $("login").classList.toggle("on",!!token)}
+// ---------- conversation ----------
+async function start(keep,welcome){
+  const my=++gen;
+  if(!keep){profile={};save()}
+  cur=null;hist=[];$("chat").innerHTML="";$("opts").innerHTML="";$("num").hidden=true;$("prog").firstElementChild.style.width="0";
+  document.documentElement.lang=lang;
+  try{ui=await api("/api/ui/"+lang);const c=await api("/api/config");if(my!==gen)return;ai=!!c.ai;ttsOK=!!c.tts}
+  catch(e){return bubble("Server not reachable. Is it running? (python run.py)","bot")}
+  setTexts();$("txt").hidden=!ai;bubble(ui.hello,"bot");say(ui.hello);
+  if(welcome&&Object.keys(profile).length)bubble(ui.welcome_back,"bot");
+  if(!ai)next()}
+async function next(){
+  let d;try{d=await api("/api/next",{lang,profile})}catch(e){return toast(ui.error)}
+  if(d.done)return showResults(d.results||[]);
+  if(!d.question)return toast(ui.error);
+  ask(d.question,d.step,d.total)}
+function ask(q,step,total){
+  cur=q;bubble(q.text,"bot");say(q.text);$("opts").innerHTML="";
+  $("prog").firstElementChild.style.width=((step-1)/total*100)+"%";
+  if(q.type==="choice")q.options.forEach(o=>btn(o.label,()=>answer(o.value,o.label)));
+  btn(ui.skip,()=>answer("skip",ui.skip),"ghost");
+  $("num").hidden=q.type!=="number";$("numin").value=""}
+function answer(v,label){
+  if(!cur)return;const q=cur;cur=null;bubble(label,"me");profile[q.key]=v;save();
+  $("opts").innerHTML="";$("num").hidden=true;next()}
+function submitNum(raw){
+  if(!cur)return;const n=typeof raw==="number"?raw:parseNum(raw);
+  if(n==null||!isFinite(n)||n<0||(cur.key==="age"&&(n<1||n>120)))return toast(ui.bad_number);
+  answer(n,String(n))}
+async function sendText(t){
+  t=(t||"").trim();if(!t||busy)return;busy=true;bubble(t,"me");const w=bubble("…","bot");
+  try{
+    const r=await api("/api/chat",{lang,message:t,profile,history:hist});w.remove();
+    if(typeof r.reply!=="string"){toast(ui.ai_down,5000);ai=false;$("txt").hidden=true;busy=false;return next()}
+    hist.push({role:"user",content:t},{role:"assistant",content:r.reply});
+    profile=r.profile||profile;save();bubble(r.reply,"bot");say(r.reply);
+    if(r.results&&r.results.length)showResults(r.results,true)
+  }catch(e){w.remove();toast(ui.error)}
+  busy=false}
+function showResults(rs,fromAI){
+  document.querySelectorAll(".card").forEach(c=>c.remove());
+  $("prog").firstElementChild.style.width="100%";$("opts").innerHTML="";$("num").hidden=true;btn(ui.restart,()=>start(false));
+  if(!rs.length){if(!fromAI){bubble(ui.none,"bot");say(ui.none)}return}
+  if(!fromAI){bubble(ui.done,"bot");say(ui.done+" "+rs.map(r=>r.name).join(", "))}
+  rs.forEach(r=>{const c=document.createElement("div");c.className="card";
+    c.innerHTML=`<h3>${esc(r.name)}</h3><span class="tag ${r.status==="maybe"?"maybe":""}">${esc(ui[r.status])}</span><p>${esc(r.benefit)}<br><i>${esc(r.who)}</i></p><b>${esc(ui.docs)}</b><ul>${r.docs.map(x=>"<li>"+esc(x)+"</li>").join("")}</ul><b>${esc(ui.steps)}</b><ol>${ui.steps_list.map(x=>"<li>"+esc(x)+"</li>").join("")}</ol><a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(ui.apply)} ↗</a><button class="rd">🔊 ${esc(ui.speak)}</button>`;
+    c.querySelector(".rd").onclick=()=>say(r.name+". "+r.benefit,true);$("chat").appendChild(c)});
+  $("chat").scrollTop=$("chat").scrollHeight}
+// ---------- voice input ----------
+function listen(code){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return toast(ui.nomic,5000);
+  if(rec){rec.stop();return}
+  stopSpeech();                                    // do not let the microphone hear the app speaking
+  rec=new SR();rec.lang=code||LOC[lang];rec.interimResults=false;rec.maxAlternatives=3;
+  $("mic").classList.add("on");toast(ui.listening,1500);
+  rec.onresult=e=>speech([...e.results[0]].map(a=>a.transcript));
+  rec.onerror=e=>{if(e.error==="no-speech")toast(ui.retry);
+    else if(e.error==="language-not-supported"&&lang==="mr"&&!code)retry="hi-IN";   // Marathi: try Hindi recognition (same script)
+    else if(e.error!=="aborted")toast(ui.mic_err+" ("+e.error+")",6000)};
+  rec.onend=()=>{rec=null;$("mic").classList.remove("on");if(retry){const c=retry;retry=null;listen(c)}};
+  try{rec.start()}catch(e){rec=null;$("mic").classList.remove("on")}}
+function speech(alts){
+  if(ai)return sendText(alts[0]);
+  if(!cur)return;
+  for(const t of alts){
+    if(SKIP.test(t))return answer("skip",ui.skip);
+    if(cur.type==="number"){const n=parseNum(t);if(n!=null)return submitNum(n)}
+    else{const o=matchOption(t,cur.options);if(o)return answer(o.value,o.label)}}
+  bubble(ui.retry,"bot")}
+// ---------- login ----------
+function openLogin(){$("mmsg").textContent="";$("step1").hidden=!!token;$("step2").hidden=true;$("step3").hidden=!token;
+  if(token)$("mmsg").textContent=ui.login_ok;$("modal").hidden=false;if(!token)$("ph").focus()}
+async function getOtp(){
+  const ph=$("ph").value.replace(/\D/g,"").slice(-10);if(ph.length!==10)return $("mmsg").textContent=ui.bad_phone;
+  try{const r=await api("/api/auth/otp",{phone:ph});
+    if(r.sent){loginPhone=ph;$("step2").hidden=false;$("otp").focus();$("mmsg").textContent=r.demo_otp?ui.demo_otp+" "+r.demo_otp:""}
+    else $("mmsg").textContent=r._status===429?"⏳ 30s":ui.bad_phone}catch(e){$("mmsg").textContent=ui.error}}
+async function verifyOtp(){
+  try{const r=await api("/api/auth/verify",{phone:loginPhone,otp:$("otp").value.trim()});
+    if(!r.token)return $("mmsg").textContent=ui.bad_otp;
+    token=r.token;LS.set("sm_token",token);if(r.profile&&Object.keys(r.profile).length)profile=r.profile;
+    $("modal").hidden=true;toast(ui.login_ok);await start(true,true);save()}catch(e){$("mmsg").textContent=ui.error}}
+function logout(){token="";LS.del("sm_token");$("modal").hidden=true;start(false)}
+// ---------- wiring ----------
+$("send").onclick=()=>submitNum($("numin").value);$("numin").onkeydown=e=>{if(e.key==="Enter")$("send").click()};
+$("tsend").onclick=()=>{const v=$("txtin").value;$("txtin").value="";sendText(v)};$("txtin").onkeydown=e=>{if(e.key==="Enter")$("tsend").click()};
+$("mic").onclick=()=>listen();$("login").onclick=openLogin;$("reset").onclick=()=>start(false);
+$("mgo").onclick=getOtp;$("mver").onclick=verifyOtp;$("mlogout").onclick=logout;$("mclose").onclick=()=>$("modal").hidden=true;
+$("otp").onkeydown=e=>{if(e.key==="Enter")verifyOtp()};$("ph").onkeydown=e=>{if(e.key==="Enter")getOtp()};
+addEventListener("keydown",e=>{if(e.key==="Escape")$("modal").hidden=true});
+$("lang").onchange=e=>{lang=e.target.value;LS.set("sm_lang",lang);start(true)};
+(async function init(){
+  $("lang").value=lang;
+  if(token){try{const d=await api("/api/profile");if(d._status===401){token="";LS.del("sm_token")}else profile=d.profile||{}}catch(e){}}
+  await start(true,!!token);
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{})})();
+</script></body></html>

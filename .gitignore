@@ -1,0 +1,5 @@
+.env
+.secret
+app.db
+__pycache__/
+.venv/
